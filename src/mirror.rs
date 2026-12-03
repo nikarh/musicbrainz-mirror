@@ -65,10 +65,20 @@ fn dir_dump(name: &str) -> Option<&str> {
         .filter(|d| dump::is_dump_id(d) || *d == "local")
 }
 
+/// Installs ring as rustls's process-wide crypto provider: reqwest is built without a default one,
+/// and ring builds much faster than aws-lc. Installed once; later calls keep the first.
+#[expect(
+    deprecated,
+    reason = "rustls deprecated its ring provider for lacking post-quantum key exchange; \
+              moving to aws-lc-rs slows the build"
+)]
+pub fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 impl Mirror {
     pub fn new(config: Config) -> Result<Self, reqwest::Error> {
-        // TLS with ring (installed once; later calls keep the first)
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        install_crypto_provider();
         let client = reqwest::Client::builder()
             .user_agent(concat!(
                 "musicbrainz-mirror/",

@@ -160,8 +160,7 @@ async fn serve(
 /// Downloads `mbdump.tar.bz2` into `dir`, as the updater does.
 async fn fetch(exports: &Exports, addr: std::net::SocketAddr, dir: &Path) -> Result<(), String> {
     let file = "mbdump.tar.bz2";
-    // (as the updater does: reqwest is built without one)
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    musicbrainz_mirror::mirror::install_crypto_provider();
     dump::fetch(
         &reqwest::Client::new(),
         &format!("http://{addr}/exports/{DUMP}/{file}"),
