@@ -18,9 +18,9 @@ confidence-threshold = 0.93
 allow = [
   "MIT",
   "Apache-2.0",
-  # ring, rustls-webpki, untrusted (TLS)
+  # rustls, rustls-webpki, aws-lc-rs and aws-lc-sys, untrusted (TLS)
   "ISC",
-  # matchit (axum's router), subtle
+  # matchit (axum's router), subtle, aws-lc-sys
   "BSD-3-Clause",
   # zstd-sys (zstd's C sources are BSD-3-Clause AND BSD-2-Clause since 2.1.3)
   "BSD-2-Clause",
@@ -40,7 +40,6 @@ workspace-default-features = "allow"
 external-default-features = "allow"
 skip = [
     { crate = "syn@2.0.119", reason = "tracing-attributes still uses syn 2 (build time only)" },
-    { crate = "getrandom@0.2.17", reason = "rustls's ring still uses getrandom 0.2" },
     { crate = "getrandom@0.3.4", reason = "tantivy-columnar uses rand 0.9 (getrandom 0.3)" },
 ]
 

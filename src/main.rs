@@ -76,7 +76,6 @@ fn fail(e: &dyn std::fmt::Display) -> ExitCode {
 }
 
 async fn serve(config: Config) -> ExitCode {
-    musicbrainz_mirror::mirror::install_crypto_provider();
     tracing::info!(version = VERSION, "starting");
     tracing::info!(
         data_dir = %config.data_dir.display(),

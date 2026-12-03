@@ -66,7 +66,6 @@ fn main() {
 
 /// Saves musicbrainz.org's answers (at most one request a second, as its rules ask).
 fn record() {
-    musicbrainz_mirror::mirror::install_crypto_provider();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let client = reqwest::Client::builder()
         .user_agent("musicbrainz-mirror-tests/0.1 ( https://github.com/nikarh/musicbrainz-mirror )")

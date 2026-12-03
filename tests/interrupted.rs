@@ -160,7 +160,6 @@ async fn serve(
 /// Downloads `mbdump.tar.bz2` into `dir`, as the updater does.
 async fn fetch(exports: &Exports, addr: std::net::SocketAddr, dir: &Path) -> Result<(), String> {
     let file = "mbdump.tar.bz2";
-    musicbrainz_mirror::mirror::install_crypto_provider();
     dump::fetch(
         &reqwest::Client::new(),
         &format!("http://{addr}/exports/{DUMP}/{file}"),
