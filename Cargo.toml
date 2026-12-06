@@ -99,3 +99,6 @@ opt-level = 1
 [profile.release]
 strip = true
 panic = "abort"
+
+[target.'cfg(target_env = "musl")'.dependencies]
+libmimalloc-sys = { version = "0.1.49", features = ["override"] }

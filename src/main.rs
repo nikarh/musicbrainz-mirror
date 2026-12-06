@@ -1,5 +1,12 @@
 //! The `musicbrainz-mirror` binary: serve (and keep up to date), import, healthcheck.
 
+/// The static musl build links mimalloc in place of musl's malloc (libmimalloc-sys's `override`), so Rust, zstd and
+/// aws-lc (TLS) all allocate with it: musl's allocator is slow and keeps the memory the program frees. Named here
+/// because an unused crate isn't linked. Its options are set at runtime with mimalloc's environment variables. The
+/// glibc build keeps glibc's allocator.
+#[cfg(target_env = "musl")]
+extern crate libmimalloc_sys as _;
+
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::process::ExitCode;
