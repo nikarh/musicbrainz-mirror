@@ -53,9 +53,22 @@ jobs:
         if: startsWith(env.TAG, 'v')
         run: test "$TAG" = "v$(sed -n '/^\[package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)"
       - run: rustup toolchain install
+      # cargo-zigbuild's linker wrappers, whose paths change with zig's and cargo-zigbuild's versions, are in every
+      # crate's fingerprint: a cache from other versions would be restored as a full match, rebuilt from scratch and
+      # never saved. So is one without a target the job builds now. The cache is keyed on those versions (not the
+      # rest of mise.toml), the build script and the targets.
+      - name: Build cache key
+        id: zig
+        run: |
+          set -euo pipefail
+          zig=$(sed -nE 's/.*\bzig = "([^"]+)".*/\1/p' mise.toml)
+          zigbuild=$(sed -nE 's/.*cargo-zigbuild"? = "([^"]+)".*/\1/p' mise.toml)
+          [[ -n $zig && -n $zigbuild ]]
+          echo "key=zig$zig-zigbuild$zigbuild" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: zig-${{ hashFiles('mise.toml') }}
+          key: ${{ steps.zig.outputs.key }}-x86_64-gnu-musl-${{ hashFiles('scripts/package.sh') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install: false
