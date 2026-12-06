@@ -40,8 +40,13 @@ depends = ["ci", "deny"]
 description = "Release build of the binary"
 run = "cargo build --locked --release"
 
+[tasks.package]
+description = "Release builds linked against glibc (2.31 or later) and static (musl, with mimalloc) in out/"
+tools = { zig = "0.17.1", "github:rust-cross/cargo-zigbuild" = "0.24.1" }
+run = "scripts/package.sh"
+
 [tasks.docker]
-description = "Build the container image as musicbrainz-mirror:dev"
+description = "Build the container image (glibc) as musicbrainz-mirror:dev"
 run = "{{env.CONTAINER_ENGINE | default(value='docker')}} build -t musicbrainz-mirror:dev ."
 
 [tasks.changelog]

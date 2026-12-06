@@ -95,8 +95,17 @@ GitHub pre-release named `latest` is rebuilt from every push to `main`, together
 or on the way to the next one. To verify a build of `main`, download from `releases/download/latest/` instead of
 `releases/latest/download/`.
 
-The image is `FROM scratch`: a static x86_64 musl binary and CA certificates. How releases are made:
-[docs/releasing.md](docs/releasing.md).
+Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certificates:
+
+- the plain tags (`:latest`, `:X.Y.Z`, `:main`, ...): the binary linked against glibc, with glibc's loader and the
+  libraries it needs (from Debian) and nothing else;
+- the same tags with `-musl` (`:latest-musl`, `:X.Y.Z-musl`, `:main-musl`, ...): a static musl binary alone. It has
+  [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator (which is slow and keeps the memory
+  the program frees), for Rust and the C libraries alike; mimalloc's
+  [environment variables](https://microsoft.github.io/mimalloc/environment.html) tune it at runtime.
+
+`docker build .` builds the glibc image from source, `docker build --build-arg VARIANT=musl .` the musl one. How
+releases are made: [docs/releasing.md](docs/releasing.md).
 
 ### Verify downloads
 
