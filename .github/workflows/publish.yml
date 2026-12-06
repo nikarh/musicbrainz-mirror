@@ -1,10 +1,11 @@
 name: Publish
 
-# Builds the binaries once, then: pushes the container images to ghcr.io, and signs and uploads the release files. Runs
-# when a release is published (images `X.Y.Z`, `X.Y` and `latest`), and for the `latest` pre-release when the Latest
-# workflow calls it (images `main`, `sha-<commit>` and the build's version, e.g. `0.1.0-dev.205-abc1234`). The plain
-# tags are the binary linked against glibc; the same tags with `-musl` the static musl binary. Run by hand, it
-# publishes a release's tag again.
+# Builds the binaries once, then: pushes the container images to ghcr.io, signs GitHub attestations of the images' and
+# the release files' provenance and SBOMs, and signs and uploads the release files. Runs when a release is published
+# (images `X.Y.Z`, `X.Y` and `latest`), and for the `latest` pre-release when the Latest workflow calls it (images
+# `main`, `sha-<commit>` and the build's version, e.g. `0.1.0-dev.205-abc1234`). The plain tags are the binary linked
+# against glibc; the same tags with `-musl` the static musl binary. Run by hand, it publishes a release's tag again
+# (a tag from before the release files had SBOMs fails at their attestations).
 on:
   release:
     types: [published]
@@ -45,6 +46,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Signed attestations (Sigstore, through GitHub's OIDC token) of the images and the release archives.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,9 +73,10 @@ jobs:
         with:
           key: ${{ steps.zig.outputs.key }}-x86_64-gnu-musl-${{ hashFiles('scripts/package.sh') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Syft; the package task installs its own tools.
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          install: false
+          install_args: syft
       - name: Build the binaries
         env:
           MUSICBRAINZ_MIRROR_VERSION_SUFFIX: ${{ inputs.version-suffix }}
@@ -111,13 +116,17 @@ jobs:
           set -euo pipefail
           version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)
           for variant in gnu musl; do
-            # No provenance attestation: buildx would otherwise attach one, an `unknown/unknown` entry in the index.
+            # For the checks below only: no attestations (the push adds them).
             docker build --provenance=false -f Dockerfile.ci \
               --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t musicbrainz-mirror:$variant \
               --label "org.opencontainers.image.version=$version" \
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it is deployed.
             docker run --rm musicbrainz-mirror:$variant --version
+            # Scanners see the crates in the binary, and the glibc one's libc6 package.
+            sbom=$(SYFT_CHECK_FOR_APP_UPDATE=false syft scan -q "docker:musicbrainz-mirror:$variant" -o json)
+            jq -e 'any(.artifacts[]; .name == "musicbrainz-mirror" and .type == "rust-crate")' <<<"$sbom" > /dev/null
+            [[ $variant != gnu ]] || jq -e 'any(.artifacts[]; .name == "libc6" and .type == "deb")' <<<"$sbom" > /dev/null
           done
       - name: Check both run read-only, without capabilities, as nobody
         run: |
@@ -139,6 +148,7 @@ jobs:
             docker rm -f "$name" > /dev/null
           done
       - name: Push the images
+        id: push
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -154,18 +164,80 @@ jobs:
             tags=("$version" "${version%.*}" latest)
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          # BuildKit in a container of its own: the attestations below need it.
+          docker buildx create --name attest --driver docker-container > /dev/null
+          labels=(
+            --label "org.opencontainers.image.version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)"
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)"
+          )
           # glibc under the plain tags, musl under the same with -musl.
           for variant in gnu musl; do
             suffix=
             [[ $variant == gnu ]] || suffix=-$variant
-            for tag in "${tags[@]}"; do
-              docker tag musicbrainz-mirror:$variant "$IMAGE:$tag$suffix"
-              docker push "$IMAGE:$tag$suffix"
-            done
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${tags[0]}$suffix")
+            refs=()
+            for tag in "${tags[@]}"; do refs+=(--tag "$IMAGE:$tag$suffix"); done
+            # The image checked above, built again from the same files, with BuildKit's attestations: an SBOM (its
+            # Syft scan of the image, which reads the crates in the binary and, in the glibc one, the libc6 package)
+            # and SLSA provenance. Its max mode records the build's arguments and the Dockerfile: VARIANT and the
+            # labels above, nothing secret. They show as an unknown/unknown platform in the image's index.
+            docker buildx build --builder attest --sbom=true --provenance=mode=max -f Dockerfile.ci \
+              --build-arg VARIANT=$variant --platform linux/amd64 --push "${labels[@]}" "${refs[@]}" .
+            digest=$(docker buildx imagetools inspect "$IMAGE:${tags[0]}$suffix" --format '{{.Manifest.Digest}}')
+            echo "$variant-digest=$digest" >> "$GITHUB_OUTPUT"
             echo "Pushed \`$IMAGE\` ($variant): ${tags[*]/%/$suffix}, digest \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
             echo >> "$GITHUB_STEP_SUMMARY"
+            # The SBOM of the pushed image, for its signed attestation below.
+            SYFT_CHECK_FOR_APP_UPDATE=false syft scan -q --platform linux/amd64 "registry:$IMAGE@$digest" \
+              -o "spdx-json=$RUNNER_TEMP/sbom-$variant.spdx.json"
           done
+      # Signed with GitHub's Sigstore identity of this workflow: `gh attestation verify` checks a file or an image was
+      # built here. Provenance of each image (its index) and of the archives, and the SBOM of each. The images'
+      # attestations are pushed to the registry too.
+      - name: Attest the provenance of the glibc image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.gnu-digest }}
+          push-to-registry: true
+          # Storage records are for repositories of organizations only.
+          create-storage-record: false
+      - name: Attest the SBOM of the glibc image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.gnu-digest }}
+          sbom-path: ${{ runner.temp }}/sbom-gnu.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the provenance of the musl image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.musl-digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the SBOM of the musl image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.musl-digest }}
+          sbom-path: ${{ runner.temp }}/sbom-musl.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the provenance of the archives
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/*.tar.gz
+      - name: Attest the SBOM of musicbrainz-mirror-x86_64-linux-gnu.tar.gz
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/musicbrainz-mirror-x86_64-linux-gnu.tar.gz
+          sbom-path: out/musicbrainz-mirror-x86_64-linux-gnu.tar.gz.spdx.json
+      - name: Attest the SBOM of musicbrainz-mirror-x86_64-linux-musl.tar.gz
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/musicbrainz-mirror-x86_64-linux-musl.tar.gz
+          sbom-path: out/musicbrainz-mirror-x86_64-linux-musl.tar.gz.spdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

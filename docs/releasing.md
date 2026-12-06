@@ -6,11 +6,15 @@
    version in `Cargo.toml`, regenerates `CHANGELOG.md` with git-cliff from the conventional commits, and opens a pull
    request titled `Release vX.Y.Z` with the release notes as its body.
 2. Review and merge it. The **Release** workflow tags the merge commit and creates the GitHub release with the notes.
-3. The **Publish** workflow builds the x86_64 binary twice with cargo-zigbuild (`mise run package`): linked against
-   glibc (2.28 or later) and static (musl, with mimalloc). It wraps each in a `FROM scratch` image (the glibc one with
-   glibc's loader and libraries from Debian), checks both run read-only without capabilities, pushes them to
-   `ghcr.io/nikarh/musicbrainz-mirror` as `X.Y.Z`, `X.Y` and `latest` (glibc) and the same with `-musl`, packs each
-   binary in a `.tar.gz`, writes `SHA256SUMS` and its GPG signature, and uploads everything to the release.
+3. The **Publish** workflow builds the x86_64 binary twice with cargo-zigbuild and cargo-auditable, which embeds the
+   list of crates in each binary (`mise run package`): linked against glibc (2.28 or later) and static (musl, with
+   mimalloc). It wraps each in a `FROM scratch` image (the glibc one with glibc's loader and libraries from Debian,
+   and the `libc6` package's dpkg record for scanners), checks both run read-only without capabilities and that Syft
+   sees the crates (and libc6) in them, pushes them to `ghcr.io/nikarh/musicbrainz-mirror` as `X.Y.Z`, `X.Y` and
+   `latest` (glibc) and the same with `-musl`, with BuildKit's SBOM and provenance attestations, packs each binary in
+   a `.tar.gz` with its SBOM next to it, signs GitHub attestations of the provenance and the SBOM of each image
+   (pushed to the registry too) and each archive, writes `SHA256SUMS` and its GPG signature, and uploads everything to
+   the release.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the
@@ -26,6 +30,7 @@ newest file:
 | --- | --- |
 | `musicbrainz-mirror-x86_64-linux-gnu.tar.gz` | The binary linked against glibc (2.28 or later) |
 | `musicbrainz-mirror-x86_64-linux-musl.tar.gz` | The static binary (musl, with mimalloc in place of musl's allocator) |
+| `musicbrainz-mirror-x86_64-linux-<gnu\|musl>.tar.gz.spdx.json` | The SBOM of each archive (SPDX 2.3 JSON, by Syft): the crates its binary is built from |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
 Each archive is flat: `musicbrainz-mirror` (mode 0755), `README.md`, `CHANGELOG.md`, `LICENSE-MIT` and

@@ -79,10 +79,13 @@ jobs:
   publish:
     name: Publish
     needs: tag
-    # Publish pushes the image.
+    # Publish pushes the images and attests them and the release files: a called workflow gets no more permissions
+    # than these.
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/publish.yml
     with:
       tag: latest

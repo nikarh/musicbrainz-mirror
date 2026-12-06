@@ -100,7 +100,8 @@ have). To verify a build of `main`, download from `releases/download/latest/` in
 Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certificates:
 
 - the plain tags (`:latest`, `:X.Y.Z`, `:main`, ...): the binary linked against glibc, with glibc's loader and the
-  libraries it needs (from Debian) and nothing else;
+  libraries it needs (from Debian), and Debian's record of the `libc6` package they come from, so image scanners see
+  which glibc it is;
 - the same tags with `-musl` (`:latest-musl`, `:X.Y.Z-musl`, `:main-musl`, ...): a static musl binary alone. It has
   [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator (which is slow and keeps the memory
   the program frees), for Rust and the C libraries alike; mimalloc's
@@ -115,6 +116,7 @@ mimalloc as above). This extracts just the executable into the current directory
 curl -fL https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-linux-gnu.tar.gz | tar xz musicbrainz-mirror
 ```
 
+Next to each archive is its SBOM, `<archive>.spdx.json` (SPDX), which lists the crates the binary is built from.
 `docker build .` builds the glibc image from source, `docker build --build-arg VARIANT=musl .` the musl one. How
 releases are made: [docs/releasing.md](docs/releasing.md).
 
@@ -130,6 +132,39 @@ tar xzf musicbrainz-mirror-x86_64-linux-gnu.tar.gz musicbrainz-mirror
 ```
 
 The key is `CDD60B735BD3CB6BC1A8C6AF9DDF0A471F709EEE` (ed25519, expires 2029-11-06).
+
+### Verifying
+
+Every release file and image is built by the Publish workflow, which signs a
+[provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of it (which
+workflow built it, from which commit) and one of its SBOM. The GitHub CLI checks them:
+
+```sh
+# Built from this repository by its workflow:
+gh attestation verify musicbrainz-mirror-x86_64-linux-gnu.tar.gz --repo nikarh/musicbrainz-mirror
+gh attestation verify oci://ghcr.io/nikarh/musicbrainz-mirror:latest --repo nikarh/musicbrainz-mirror
+# The signed SBOM:
+gh attestation verify musicbrainz-mirror-x86_64-linux-gnu.tar.gz --repo nikarh/musicbrainz-mirror \
+  --predicate-type https://spdx.dev/Document/v2.3 --format json --jq '.[].verificationResult.statement.predicate'
+```
+
+The binary itself lists the crates it is built from
+([cargo-auditable](https://github.com/rust-secure-code/cargo-auditable)), so scanners read them from the executable or
+the image without the SBOM: `cargo audit bin musicbrainz-mirror`, `syft musicbrainz-mirror`, `trivy rootfs .`,
+`grype ghcr.io/nikarh/musicbrainz-mirror:latest`. The glibc image also carries Debian's record of the `libc6` package
+its libraries come from, so scanners match glibc against Debian's advisories; the `-musl` image has only the binary and
+CA certificates. The images carry BuildKit's SBOM and provenance attestations too:
+
+```sh
+docker buildx imagetools inspect ghcr.io/nikarh/musicbrainz-mirror:latest --format '{{json .SBOM}}'
+docker buildx imagetools inspect ghcr.io/nikarh/musicbrainz-mirror:latest --format '{{json .Provenance}}'
+```
+
+To list what a release file's SBOM holds:
+
+```sh
+jq -r '.packages[] | "\(.name) \(.versionInfo)"' musicbrainz-mirror-x86_64-linux-gnu.tar.gz.spdx.json
+```
 
 ## Configuration
 
