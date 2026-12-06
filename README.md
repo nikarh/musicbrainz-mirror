@@ -83,25 +83,40 @@ musicbrainz:
 
 ## Images and downloads
 
-| | Image | Release (binary, signed checksums) |
+| | Image | Release (binaries, signed checksums) |
 | --- | --- | --- |
 | Releases | `ghcr.io/nikarh/musicbrainz-mirror:X.Y.Z` (and `:X.Y`, `:latest`) | [latest release](https://github.com/nikarh/musicbrainz-mirror/releases/latest) |
-| `main` | `ghcr.io/nikarh/musicbrainz-mirror:main` (and `:sha-<commit>`) | [`latest` pre-release](https://github.com/nikarh/musicbrainz-mirror/releases/tag/latest) |
+| `main` | `ghcr.io/nikarh/musicbrainz-mirror:main` (and `:sha-<commit>`, `:<version>`) | [`latest` pre-release](https://github.com/nikarh/musicbrainz-mirror/releases/tag/latest) |
 
 Two different "latest"s: the image tag `:latest` (and GitHub's
 [latest release](https://github.com/nikarh/musicbrainz-mirror/releases/latest)) is the newest release, while the
-GitHub pre-release named `latest` is rebuilt from every push to `main`, together with the image tags `:main` and
-`:sha-<commit>`. Builds of `main` say so in `--version`: `0.1.1-dev+0333d98` is commit `0333d98`, after release 0.1.1
-or on the way to the next one. To verify a build of `main`, download from `releases/download/latest/` instead of
+GitHub pre-release named `latest` is rebuilt from every push to `main`, together with the image tags `:main`,
+`:sha-<commit>` and the build's version. Builds of `main` say so in `--version`: `0.1.1-dev.205+0333d98` is commit
+`0333d98`, the 205th commit of `main`, after release 0.1.1 or on the way to the next one; each build's number is
+higher than the one before. Its image is also tagged `:0.1.1-dev.205-0333d98` (`-` for `+`, which tags can't
+have). To verify a build of `main`, download from `releases/download/latest/` instead of
 `releases/latest/download/`.
 
-The image is `FROM scratch`: a static x86_64 musl binary and CA certificates. How releases are made:
-[docs/releasing.md](docs/releasing.md).
+Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certificates:
+
+- the plain tags (`:latest`, `:X.Y.Z`, `:main`, ...): the binary linked against glibc, with glibc's loader and the
+  libraries it needs (from Debian) and nothing else;
+- the same tags with `-musl` (`:latest-musl`, `:X.Y.Z-musl`, `:main-musl`, ...): a static musl binary alone. It has
+  [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator (which is slow and keeps the memory
+  the program frees), for Rust and the C libraries alike; mimalloc's
+  [environment variables](https://microsoft.github.io/mimalloc/environment.html) tune it at runtime.
+
+The release files are the same two builds of the binary: `musicbrainz-mirror-x86_64-linux-gnu` needs glibc 2.31 or
+later (Debian 11, Ubuntu 20.04 and newer), `musicbrainz-mirror-x86_64-linux-musl` runs on any x86_64 Linux (static,
+with mimalloc as above).
+
+`docker build .` builds the glibc image from source, `docker build --build-arg VARIANT=musl .` the musl one. How
+releases are made: [docs/releasing.md](docs/releasing.md).
 
 ### Verify downloads
 
 ```sh
-curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-unknown-linux-musl
+curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-linux-gnu
 curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/SHA256SUMS
 curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/SHA256SUMS.asc
 curl -L https://raw.githubusercontent.com/nikarh/musicbrainz-mirror/main/docs/signing-key.asc | gpg --import

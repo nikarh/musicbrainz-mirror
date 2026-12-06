@@ -1,10 +1,33 @@
-# The image CI publishes, from a binary CI has built already: rebuilding inside Docker would compile everything from
-# scratch on every run. The Dockerfile next to this one builds the same image from source.
-FROM scratch
-COPY ci-rootfs/ /
+# The images CI publishes, from the binaries CI has built already (see .github/workflows/publish.yml): rebuilding
+# inside Docker would compile everything from scratch on every run. The Dockerfile next to this one builds the same
+# images from source. ci-rootfs/<amd64>-<gnu|musl>/ holds each platform's files: the binary, CA certificates and
+# /data (mode 1777).
+#
+# VARIANT=gnu (the default): the binary linked against glibc, with glibc's loader and the libraries it needs from
+# Debian, and CA certificates. VARIANT=musl: the static musl binary and CA certificates, with mimalloc in place of
+# musl's allocator (which is slow and keeps the memory the program frees).
+ARG VARIANT=gnu
+
+# Only files are taken from it, at the paths Debian's loader looks in; nothing of it runs.
+FROM debian:13.8-slim AS debian
+
+FROM scratch AS gnu-amd64
+COPY --from=debian /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+# What ldd lists for a binary linked against glibc 2.31, which still had libpthread and libdl apart from libc.
+COPY --from=debian /usr/lib/x86_64-linux-gnu/libc.so.6 /usr/lib/x86_64-linux-gnu/libm.so.6 \
+    /usr/lib/x86_64-linux-gnu/libpthread.so.0 /usr/lib/x86_64-linux-gnu/libdl.so.2 /usr/lib/x86_64-linux-gnu/
+
+FROM gnu-${TARGETARCH} AS gnu
+FROM scratch AS musl
+
+FROM ${VARIANT}
+ARG TARGETARCH
+ARG VARIANT
+COPY ci-rootfs/${TARGETARCH}-${VARIANT}/ /
 LABEL org.opencontainers.image.source="https://github.com/nikarh/musicbrainz-mirror" \
       org.opencontainers.image.description="MusicBrainz's web service (read-only) on a local copy of its database dumps" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0"
+# nobody:nogroup. Any other uid:gid works too (`user:` in compose).
 USER 65534:65534
 EXPOSE 5000
 VOLUME /data

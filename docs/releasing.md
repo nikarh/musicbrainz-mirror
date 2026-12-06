@@ -6,23 +6,26 @@
    version in `Cargo.toml`, regenerates `CHANGELOG.md` with git-cliff from the conventional commits, and opens a pull
    request titled `Release vX.Y.Z` with the release notes as its body.
 2. Review and merge it. The **Release** workflow tags the merge commit and creates the GitHub release with the notes.
-3. The **Publish** workflow builds the static x86_64 binary (musl), wraps it in the `FROM scratch`
-   image, checks the image runs read-only without capabilities, pushes it to `ghcr.io/nikarh/musicbrainz-mirror` as `X.Y.Z`,
-   `X.Y` and `latest`, writes `SHA256SUMS` and its GPG signature, and uploads everything to the release.
+3. The **Publish** workflow builds the x86_64 binary twice with cargo-zigbuild (`mise run package`): linked against
+   glibc (2.31 or later) and static (musl, with mimalloc). It wraps each in a `FROM scratch` image (the glibc one with
+   glibc's loader and libraries from Debian), checks both run read-only without capabilities, pushes them to
+   `ghcr.io/nikarh/musicbrainz-mirror` as `X.Y.Z`, `X.Y` and `latest` (glibc) and the same with `-musl`, writes
+   `SHA256SUMS` and its GPG signature, and uploads everything to the release.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the
-version marked as a build of main (`0.1.1-dev+abc1234`, from `MUSICBRAINZ_MIRROR_VERSION_SUFFIX`), and pushes the image as `main`
-and `sha-<commit>`. The pre-release is never marked as GitHub's latest release, so `releases/latest` keeps pointing at
-the newest `vX.Y.Z`.
+version marked as a build of main (`0.1.1-dev.205+abc1234`: the number of commits up to it, and the commit, from
+`MUSICBRAINZ_MIRROR_VERSION_SUFFIX`), and pushes the images as `main`, `sha-<commit>` and `0.1.1-dev.205-abc1234` (and
+the same with `-musl`). The pre-release is never marked as GitHub's latest release, so `releases/latest` keeps
+pointing at the newest `vX.Y.Z`.
 
 Asset names never change, so `https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/<name>` always points at the
 newest file:
 
 | Asset | Contents |
 | --- | --- |
-| `musicbrainz-mirror-x86_64-unknown-linux-musl` | The static binary |
-| `musicbrainz-mirror-x86_64-unknown-linux-musl.tar.gz` | The binary, the README and the licenses |
+| `musicbrainz-mirror-x86_64-linux-gnu` | The binary linked against glibc (2.31 or later) |
+| `musicbrainz-mirror-x86_64-linux-musl` | The static binary (musl, with mimalloc in place of musl's allocator) |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
 Dependabot's pull requests are merged by the **Auto-merge** workflow once every required check is green.

@@ -1,8 +1,10 @@
 name: Publish
 
-# Builds the static binary once, then: pushes the container image to ghcr.io, and signs and uploads the release files.
-# Runs when a release is published (images `X.Y.Z`, `X.Y` and `latest`), and for the `latest` pre-release when the
-# Latest workflow calls it (images `main` and `sha-<commit>`). Run by hand, it publishes a release's tag again.
+# Builds the binaries once, then: pushes the container images to ghcr.io, and signs and uploads the release files. Runs
+# when a release is published (images `X.Y.Z`, `X.Y` and `latest`), and for the `latest` pre-release when the Latest
+# workflow calls it (images `main`, `sha-<commit>` and the build's version, e.g. `0.1.0-dev.205-abc1234`). The plain
+# tags are the binary linked against glibc; the same tags with `-musl` the static musl binary. Run by hand, it
+# publishes a release's tag again.
 on:
   release:
     types: [published]
@@ -12,7 +14,7 @@ on:
         type: string
         required: true
       version-suffix:
-        description: Appended to the version from Cargo.toml, e.g. -dev+abc1234
+        description: Appended to the version from Cargo.toml, e.g. -dev.205+abc1234 (commits up to it, and the commit)
         type: string
         default: ""
   workflow_dispatch:
@@ -26,14 +28,13 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag || github.event.release.tag_name }}
-  TARGET: x86_64-unknown-linux-musl
   IMAGE: ghcr.io/nikarh/musicbrainz-mirror
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
 jobs:
   build:
-    name: Build, push the image
+    name: Build, push the images
     # Only releases are built when published: the Latest workflow creates the `latest` pre-release once and publishes
     # it itself.
     if: >-
@@ -51,72 +52,93 @@ jobs:
       - name: Check the tag matches the version
         if: startsWith(env.TAG, 'v')
         run: test "$TAG" = "v$(sed -n '/^\[package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)"
-      - name: Install the toolchain
-        run: |
-          sudo apt-get install -y --no-install-recommends musl-tools
-          rustup toolchain install
-          rustup target add "$TARGET"
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ env.TARGET }}
-      - name: Build the static binary
+          key: zig-${{ hashFiles('mise.toml') }}
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+      - name: Build the binaries
         env:
           MUSICBRAINZ_MIRROR_VERSION_SUFFIX: ${{ inputs.version-suffix }}
         run: |
           set -euo pipefail
-          cargo build --locked --release --target "$TARGET"
-          bin="target/$TARGET/release/musicbrainz-mirror"
-          "$bin" --version
+          # The package task installs zig and cargo-zigbuild (mise.toml).
+          mise run package
+          out/musicbrainz-mirror-x86_64-linux-gnu --version
+          out/musicbrainz-mirror-x86_64-linux-musl --version
 
-          mkdir -p out musicbrainz-mirror
-          cp "$bin" "out/musicbrainz-mirror-$TARGET"
-          cp "$bin" README.md LICENSE-MIT LICENSE-APACHE musicbrainz-mirror/
-          tar -czf "out/musicbrainz-mirror-$TARGET.tar.gz" musicbrainz-mirror
 
-          root=ci-rootfs
-          mkdir -p "$root/etc/ssl/certs"
-          install -m 755 "$bin" "$root/musicbrainz-mirror"
-          cp /etc/ssl/certs/ca-certificates.crt "$root/etc/ssl/certs/"
-          # A new named volume copies this mode, so any uid can write the databases and downloads.
-          mkdir -m 1777 "$root/data"
-      - name: Build the image
-        run: |
-          docker build -f Dockerfile.ci -t musicbrainz-mirror:ci \
-            --label "org.opencontainers.image.version=$("target/$TARGET/release/musicbrainz-mirror" --version | cut -d' ' -f2)" \
-            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
-      - name: Check it runs read-only, without capabilities, as nobody
+          for variant in gnu musl; do
+            root=ci-rootfs/amd64-$variant
+            mkdir -p "$root/etc/ssl/certs"
+            install -m 755 "out/musicbrainz-mirror-x86_64-linux-$variant" "$root/musicbrainz-mirror"
+            cp /etc/ssl/certs/ca-certificates.crt "$root/etc/ssl/certs/"
+            # A new named volume copies this mode, so any uid can write the databases and downloads.
+            mkdir -m 1777 "$root/data"
+          done
+          ldd ci-rootfs/amd64-gnu/musicbrainz-mirror | grep -q 'libc.so.6 =>'
+          if ldd ci-rootfs/amd64-musl/musicbrainz-mirror > /dev/null 2>&1; then echo "the musl binary isn't static" >&2; exit 1; fi
+      - name: Build the images
         run: |
           set -euo pipefail
-          # No dumps: their location points nowhere, the web service answers 503 and the healthcheck passes.
-          docker run -d --name musicbrainz-mirror --read-only --cap-drop=ALL --security-opt no-new-privileges \
-            -v data:/data -e MUSICBRAINZ_MIRROR_DUMP_URL=http://127.0.0.1:9 musicbrainz-mirror:ci
-          for _ in $(seq 20); do
-            if docker exec musicbrainz-mirror /musicbrainz-mirror healthcheck; then exit 0; fi
-            sleep 0.5
+          version=$(out/musicbrainz-mirror-x86_64-linux-gnu --version | cut -d' ' -f2)
+          for variant in gnu musl; do
+            docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant \
+              -t musicbrainz-mirror:$variant \
+              --label "org.opencontainers.image.version=$version" \
+              --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+            # A library the image lacks fails here, not where it is deployed.
+            docker run --rm musicbrainz-mirror:$variant --version
           done
-          docker logs musicbrainz-mirror
-          exit 1
-      - name: Push the image
+      - name: Check both run read-only, without capabilities, as nobody
+        run: |
+          set -euo pipefail
+          for variant in gnu musl; do
+            name=musicbrainz-mirror-$variant
+            # No dumps: their location points nowhere, the web service answers 503 and the healthcheck passes.
+            docker run -d --name "$name" --read-only --cap-drop=ALL --security-opt no-new-privileges \
+              -v "data-$variant:/data" -e MUSICBRAINZ_MIRROR_DUMP_URL=http://127.0.0.1:9 musicbrainz-mirror:$variant
+            ok=
+            for _ in $(seq 20); do
+              if docker exec "$name" /musicbrainz-mirror healthcheck; then ok=1 && break; fi
+              sleep 0.5
+            done
+            if [[ -z $ok ]]; then
+              docker logs "$name"
+              exit 1
+            fi
+            docker rm -f "$name" > /dev/null
+          done
+      - name: Push the images
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ $TAG == latest ]]; then
             tags=(main "sha-$(git rev-parse HEAD)")
+            # The build's version too, with - for + (which tags can't have): 0.1.0-dev.205-abc1234. Not when run by
+            # hand without a suffix, which would be a release's version.
+            version=$(out/musicbrainz-mirror-x86_64-linux-gnu --version | cut -d' ' -f2)
+            [[ $version != *-dev.* ]] || tags+=("${version//+/-}")
           else
             version=${TAG#v}
             tags=("$version" "${version%.*}" latest)
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          for tag in "${tags[@]}"; do
-            docker tag musicbrainz-mirror:ci "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
+          # glibc under the plain tags, musl under the same with -musl.
+          for variant in gnu musl; do
+            suffix=
+            [[ $variant == gnu ]] || suffix=-$variant
+            for tag in "${tags[@]}"; do
+              docker tag musicbrainz-mirror:$variant "$IMAGE:$tag$suffix"
+              docker push "$IMAGE:$tag$suffix"
+            done
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${tags[0]}$suffix")
+            echo "Pushed \`$IMAGE\` ($variant): ${tags[*]/%/$suffix}, digest \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
           done
-          {
-            echo "Pushed \`$IMAGE\`: ${tags[*]}"
-            echo
-            echo "Digest: \`$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${tags[0]}")\`"
-          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

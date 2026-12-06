@@ -1,5 +1,6 @@
 //! Sets `MUSICBRAINZ_MIRROR_VERSION`: the package version plus `MUSICBRAINZ_MIRROR_VERSION_SUFFIX` (e.g.
-//! `-dev+abc1234` for builds of main), so a build says what it is in `--version`.
+//! `-dev.205+abc1234` for builds of main: the commits up to it, and the commit), so a build says what it is in
+//! `--version`.
 
 fn main() {
     println!("cargo::rerun-if-env-changed=MUSICBRAINZ_MIRROR_VERSION_SUFFIX");
