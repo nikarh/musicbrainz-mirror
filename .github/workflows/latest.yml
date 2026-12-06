@@ -34,7 +34,8 @@ jobs:
           install_args: git-cliff
       - name: Version suffix
         id: version
-        run: echo "suffix=-dev+${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+        # The number of commits up to this one, then the commit: each build of main is newer than the one before.
+        run: echo "suffix=-dev.$(git rev-list --count HEAD)+${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
       - name: Release notes
         env:
           # git-cliff looks up the pull requests and authors of the commits.
@@ -85,6 +86,7 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       tag: latest
-      # musicbrainz-mirror --version says e.g. 0.1.1-dev+abc1234, so a bug report tells the build.
+      # musicbrainz-mirror --version says e.g. 0.1.1-dev.205+abc1234, so a bug report tells the build; the images of
+      # main are tagged with it too (0.1.1-dev.205-abc1234).
       version-suffix: ${{ needs.tag.outputs.version-suffix }}
     secrets: inherit

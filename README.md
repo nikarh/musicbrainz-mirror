@@ -86,13 +86,15 @@ musicbrainz:
 | | Image | Release (binaries, signed checksums) |
 | --- | --- | --- |
 | Releases | `ghcr.io/nikarh/musicbrainz-mirror:X.Y.Z` (and `:X.Y`, `:latest`) | [latest release](https://github.com/nikarh/musicbrainz-mirror/releases/latest) |
-| `main` | `ghcr.io/nikarh/musicbrainz-mirror:main` (and `:sha-<commit>`) | [`latest` pre-release](https://github.com/nikarh/musicbrainz-mirror/releases/tag/latest) |
+| `main` | `ghcr.io/nikarh/musicbrainz-mirror:main` (and `:sha-<commit>`, `:<version>`) | [`latest` pre-release](https://github.com/nikarh/musicbrainz-mirror/releases/tag/latest) |
 
 Two different "latest"s: the image tag `:latest` (and GitHub's
 [latest release](https://github.com/nikarh/musicbrainz-mirror/releases/latest)) is the newest release, while the
-GitHub pre-release named `latest` is rebuilt from every push to `main`, together with the image tags `:main` and
-`:sha-<commit>`. Builds of `main` say so in `--version`: `0.1.1-dev+0333d98` is commit `0333d98`, after release 0.1.1
-or on the way to the next one. To verify a build of `main`, download from `releases/download/latest/` instead of
+GitHub pre-release named `latest` is rebuilt from every push to `main`, together with the image tags `:main`,
+`:sha-<commit>` and the build's version. Builds of `main` say so in `--version`: `0.1.1-dev.205+0333d98` is commit
+`0333d98`, the 205th commit of `main`, after release 0.1.1 or on the way to the next one; each build's number is
+higher than the one before. Its image is also tagged `:0.1.1-dev.205-0333d98` (`-` for `+`, which tags can't
+have). To verify a build of `main`, download from `releases/download/latest/` instead of
 `releases/latest/download/`.
 
 Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certificates:

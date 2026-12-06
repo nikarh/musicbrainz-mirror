@@ -14,9 +14,10 @@
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the
-version marked as a build of main (`0.1.1-dev+abc1234`, from `MUSICBRAINZ_MIRROR_VERSION_SUFFIX`), and pushes the images as `main`
-and `sha-<commit>` (and the same with `-musl`). The pre-release is never marked as GitHub's latest release, so `releases/latest` keeps pointing at
-the newest `vX.Y.Z`.
+version marked as a build of main (`0.1.1-dev.205+abc1234`: the number of commits up to it, and the commit, from
+`MUSICBRAINZ_MIRROR_VERSION_SUFFIX`), and pushes the images as `main`, `sha-<commit>` and `0.1.1-dev.205-abc1234` (and
+the same with `-musl`). The pre-release is never marked as GitHub's latest release, so `releases/latest` keeps
+pointing at the newest `vX.Y.Z`.
 
 Asset names never change, so `https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/<name>` always points at the
 newest file:
