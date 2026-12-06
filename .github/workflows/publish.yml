@@ -77,15 +77,30 @@ jobs:
             # A new named volume copies this mode, so any uid can write the databases and downloads.
             mkdir -m 1777 "$root/data"
           done
-          ldd ci-rootfs/amd64-gnu/musicbrainz-mirror | grep -q 'libc.so.6 =>'
+          gnu=ci-rootfs/amd64-gnu/musicbrainz-mirror
+          ldd "$gnu" | grep -q 'libc.so.6 =>'
+          # It runs on glibc 2.28 or later: no symbol it uses is newer.
+          newest=$(objdump -T "$gnu" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          if [[ $(printf '%s\n' "$newest" GLIBC_2.28 | sort -V | tail -1) != GLIBC_2.28 ]]; then
+            echo "the glibc binary needs $newest, newer than GLIBC_2.28" >&2
+            exit 1
+          fi
+          # It links only glibc's own libraries (a -sys crate finding a system library would add one the image and
+          # other machines lack).
+          if readelf -d "$gnu" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' \
+              | grep -Ev '^(libc|libm|libpthread|libdl|librt)\.so\.[0-9]+$|^ld-linux[-a-z0-9_]*\.so\.[0-9]+$'; then
+            echo "the glibc binary links the libraries above, which aren't glibc's" >&2
+            exit 1
+          fi
           if ldd ci-rootfs/amd64-musl/musicbrainz-mirror > /dev/null 2>&1; then echo "the musl binary isn't static" >&2; exit 1; fi
       - name: Build the images
         run: |
           set -euo pipefail
           version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)
           for variant in gnu musl; do
-            docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant \
-              -t musicbrainz-mirror:$variant \
+            # No provenance attestation: buildx would otherwise attach one, an `unknown/unknown` entry in the index.
+            docker build --provenance=false -f Dockerfile.ci \
+              --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t musicbrainz-mirror:$variant \
               --label "org.opencontainers.image.version=$version" \
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it is deployed.

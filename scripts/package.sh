@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # The release builds of musicbrainz-mirror, which are also the binaries of the two images: one linked against glibc
-# (it needs glibc 2.31 or later: Debian 11, Ubuntu 20.04), for the default image, which carries glibc's loader and
-# libraries, and a static (musl) one for the -musl image. The musl build has mimalloc in place of musl's allocator,
-# which is slow and keeps the memory the program frees. The binaries are in
+# (it needs glibc 2.28 or later: RHEL/Alma/Rocky 8, Debian 10, Ubuntu 18.10), for the default image, which carries
+# glibc's loader and libraries, and a static (musl) one for the -musl image. The musl build has mimalloc in place of
+# musl's allocator, which is slow and keeps the memory the program frees. The binaries are in
 # target/<arch>-unknown-linux-<gnu|musl>/release/musicbrainz-mirror; the release files, in out/, are an archive of
 # each: musicbrainz-mirror-<arch>-linux-gnu.tar.gz and musicbrainz-mirror-<arch>-linux-musl.tar.gz, flat
-# (`tar xz musicbrainz-mirror` extracts the binary), with the binary, the README and the licenses.
+# (`tar xz musicbrainz-mirror` extracts the binary), with the binary, the README, the changelog and the licenses.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
@@ -17,7 +17,7 @@ case "${arch}" in
   *) echo "unknown architecture: ${arch}" >&2 && exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
-glibc=2.31
+glibc=2.28
 musl=${arch}-unknown-linux-musl
 gnu=${arch}-unknown-linux-gnu
 rustup target add "${musl}" "${gnu}" >/dev/null
@@ -40,9 +40,9 @@ for libc in gnu musl; do
   rm -rf "${stage}"
   mkdir -p "${stage}"
   install -m 0755 "${binary}" "${stage}/musicbrainz-mirror"
-  install -m 0644 README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
+  install -m 0644 README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "${stage}/"
   # The same files give the same archive: no owner, times or order of the machine it was made on.
   tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c musicbrainz-mirror README.md \
-    LICENSE-MIT LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
+    CHANGELOG.md LICENSE-MIT LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
 done
 echo "${version}:" out/musicbrainz-mirror-"${arch}"-linux-*

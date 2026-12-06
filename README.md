@@ -106,10 +106,10 @@ Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certifi
   the program frees), for Rust and the C libraries alike; mimalloc's
   [environment variables](https://microsoft.github.io/mimalloc/environment.html) tune it at runtime.
 
-The release files are the same two builds of the binary, each in a flat `.tar.gz` with the README and the licenses:
-`musicbrainz-mirror-x86_64-linux-gnu.tar.gz` needs glibc 2.31 or later (Debian 11, Ubuntu 20.04 and newer),
-`musicbrainz-mirror-x86_64-linux-musl.tar.gz` runs on any x86_64 Linux (static, with mimalloc as above). This
-extracts just the executable into the current directory:
+The release files are the same two builds of the binary, each in a flat `.tar.gz` with the README, the changelog and
+the licenses: `musicbrainz-mirror-x86_64-linux-gnu.tar.gz` needs glibc 2.28 or later (RHEL/Alma/Rocky 8, Debian 10,
+Ubuntu 18.10 and newer), `musicbrainz-mirror-x86_64-linux-musl.tar.gz` runs on any x86_64 Linux (static, with
+mimalloc as above). This extracts just the executable into the current directory:
 
 ```sh
 curl -fL https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-linux-gnu.tar.gz | tar xz musicbrainz-mirror
