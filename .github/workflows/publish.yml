@@ -98,8 +98,9 @@ jobs:
           set -euo pipefail
           version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)
           for variant in gnu musl; do
-            docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant \
-              -t musicbrainz-mirror:$variant \
+            # No provenance attestation: buildx would otherwise attach one, an `unknown/unknown` entry in the index.
+            docker build --provenance=false -f Dockerfile.ci \
+              --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t musicbrainz-mirror:$variant \
               --label "org.opencontainers.image.version=$version" \
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it is deployed.

@@ -47,7 +47,10 @@ run = "scripts/package.sh"
 
 [tasks.docker]
 description = "Build the container image (glibc) as musicbrainz-mirror:dev"
-run = "{{env.CONTAINER_ENGINE | default(value='docker')}} build -t musicbrainz-mirror:dev ."
+# No provenance attestation (buildx adds one by default); podman doesn't make them and has no such flag.
+run = """
+{% set engine = env.CONTAINER_ENGINE | default(value='docker') %}\
+{{ engine }} build{% if engine == 'docker' %} --provenance=false{% endif %} -t musicbrainz-mirror:dev ."""
 
 [tasks.changelog]
 description = "Print the changelog of the unreleased commits"
