@@ -28,9 +28,10 @@ newest file:
 | `musicbrainz-mirror-x86_64-linux-musl.tar.gz` | The static binary (musl, with mimalloc in place of musl's allocator) |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
-Each archive is flat: `musicbrainz-mirror` (mode 0755), `README.md`, `LICENSE-MIT` and `LICENSE-APACHE`, so
-`curl -L <url> | tar xz musicbrainz-mirror` extracts the executable. There are no bare binaries next to them; Publish
-deletes the files a release no longer has, so the `latest` pre-release loses the bare binaries older builds had.
+Each archive is flat: `musicbrainz-mirror` (mode 0755), `README.md`, `CHANGELOG.md`, `LICENSE-MIT` and
+`LICENSE-APACHE`, so `curl -L <url> | tar xz musicbrainz-mirror` extracts the executable. There are no bare binaries
+next to them; Publish deletes the files a release no longer has, so the `latest` pre-release loses the bare binaries
+older builds had.
 
 Dependabot's pull requests are merged by the **Auto-merge** workflow once every required check is green.
 
