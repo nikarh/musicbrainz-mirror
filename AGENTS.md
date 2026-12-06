@@ -33,4 +33,5 @@ conditions, and what changed. Never frame them around a particular deployment, a
 - A change to the configuration updates `README.md` and the `--help` text in `src/config.rs` in the same commit.
 - The container image must keep working read-only, as any uid, with no capabilities: no writes outside the data
   directory, no listening on ports below 1024, nothing needing a shell or files from a distribution (beyond glibc's
-  loader and the libraries the glibc build links, which its image carries; the `-musl` image has none).
+  loader and the libraries the glibc build links, which its image carries with Debian's `libc6` package record,
+  os-release and debian_version, for scanners only; the `-musl` image has none).

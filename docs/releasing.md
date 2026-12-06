@@ -8,10 +8,11 @@
 2. Review and merge it. The **Release** workflow tags the merge commit and creates the GitHub release with the notes.
 3. The **Publish** workflow builds the x86_64 binary twice with cargo-zigbuild and cargo-auditable, which embeds the
    list of crates in each binary (`mise run package`): linked against glibc (2.28 or later) and static (musl, with
-   mimalloc). It wraps each in a `FROM scratch` image (the glibc one with
-   glibc's loader and libraries from Debian), checks both run read-only without capabilities, pushes them to
-   `ghcr.io/nikarh/musicbrainz-mirror` as `X.Y.Z`, `X.Y` and `latest` (glibc) and the same with `-musl`, packs each
-   binary in a `.tar.gz`, writes `SHA256SUMS` and its GPG signature, and uploads everything to the release.
+   mimalloc). It wraps each in a `FROM scratch` image (the glibc one with glibc's loader and libraries from Debian,
+   and the `libc6` package's dpkg record for scanners), checks both run read-only without capabilities and that Syft
+   sees the crates (and libc6) in them, pushes them to `ghcr.io/nikarh/musicbrainz-mirror` as `X.Y.Z`, `X.Y` and
+   `latest` (glibc) and the same with `-musl`, packs each binary in a `.tar.gz`, writes `SHA256SUMS` and its GPG
+   signature, and uploads everything to the release.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the

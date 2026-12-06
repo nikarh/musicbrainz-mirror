@@ -100,7 +100,8 @@ have). To verify a build of `main`, download from `releases/download/latest/` in
 Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certificates:
 
 - the plain tags (`:latest`, `:X.Y.Z`, `:main`, ...): the binary linked against glibc, with glibc's loader and the
-  libraries it needs (from Debian) and nothing else;
+  libraries it needs (from Debian), and Debian's record of the `libc6` package they come from, so image scanners see
+  which glibc it is;
 - the same tags with `-musl` (`:latest-musl`, `:X.Y.Z-musl`, `:main-musl`, ...): a static musl binary alone. It has
   [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator (which is slow and keeps the memory
   the program frees), for Rust and the C libraries alike; mimalloc's

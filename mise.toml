@@ -2,6 +2,8 @@
 [tools]
 git-cliff = "2.14.2"
 cargo-deny = "0.20.2"
+# The SBOMs (SPDX) of the release archives and the images, and CI's check of what scanners see in the images.
+syft = "1.57.2"
 
 [tasks.dev]
 description = "Serve the newest dev-data/musicbrainz-*/ on 127.0.0.1:5000 without updates (mise run import builds one)"

@@ -69,9 +69,10 @@ jobs:
         with:
           key: ${{ steps.zig.outputs.key }}-x86_64-gnu-musl-${{ hashFiles('scripts/package.sh') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Syft; the package task installs its own tools.
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          install: false
+          install_args: syft
       - name: Build the binaries
         env:
           MUSICBRAINZ_MIRROR_VERSION_SUFFIX: ${{ inputs.version-suffix }}
@@ -118,6 +119,10 @@ jobs:
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it is deployed.
             docker run --rm musicbrainz-mirror:$variant --version
+            # Scanners see the crates in the binary, and the glibc one's libc6 package.
+            sbom=$(SYFT_CHECK_FOR_APP_UPDATE=false syft scan -q "docker:musicbrainz-mirror:$variant" -o json)
+            jq -e 'any(.artifacts[]; .name == "musicbrainz-mirror" and .type == "rust-crate")' <<<"$sbom" > /dev/null
+            [[ $variant != gnu ]] || jq -e 'any(.artifacts[]; .name == "libc6" and .type == "deb")' <<<"$sbom" > /dev/null
           done
       - name: Check both run read-only, without capabilities, as nobody
         run: |
