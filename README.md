@@ -116,6 +116,7 @@ mimalloc as above). This extracts just the executable into the current directory
 curl -fL https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-linux-gnu.tar.gz | tar xz musicbrainz-mirror
 ```
 
+Next to each archive is its SBOM, `<archive>.spdx.json` (SPDX), which lists the crates the binary is built from.
 `docker build .` builds the glibc image from source, `docker build --build-arg VARIANT=musl .` the musl one. How
 releases are made: [docs/releasing.md](docs/releasing.md).
 
