@@ -83,7 +83,7 @@ musicbrainz:
 
 ## Images and downloads
 
-| | Image | Release (binaries, signed checksums) |
+| | Image | Release (archives of the binary, signed checksums) |
 | --- | --- | --- |
 | Releases | `ghcr.io/nikarh/musicbrainz-mirror:X.Y.Z` (and `:X.Y`, `:latest`) | [latest release](https://github.com/nikarh/musicbrainz-mirror/releases/latest) |
 | `main` | `ghcr.io/nikarh/musicbrainz-mirror:main` (and `:sha-<commit>`, `:<version>`) | [`latest` pre-release](https://github.com/nikarh/musicbrainz-mirror/releases/tag/latest) |
@@ -106,9 +106,14 @@ Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certifi
   the program frees), for Rust and the C libraries alike; mimalloc's
   [environment variables](https://microsoft.github.io/mimalloc/environment.html) tune it at runtime.
 
-The release files are the same two builds of the binary: `musicbrainz-mirror-x86_64-linux-gnu` needs glibc 2.31 or
-later (Debian 11, Ubuntu 20.04 and newer), `musicbrainz-mirror-x86_64-linux-musl` runs on any x86_64 Linux (static,
-with mimalloc as above).
+The release files are the same two builds of the binary, each in a flat `.tar.gz` with the README and the licenses:
+`musicbrainz-mirror-x86_64-linux-gnu.tar.gz` needs glibc 2.31 or later (Debian 11, Ubuntu 20.04 and newer),
+`musicbrainz-mirror-x86_64-linux-musl.tar.gz` runs on any x86_64 Linux (static, with mimalloc as above). This
+extracts just the executable into the current directory:
+
+```sh
+curl -fL https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-linux-gnu.tar.gz | tar xz musicbrainz-mirror
+```
 
 `docker build .` builds the glibc image from source, `docker build --build-arg VARIANT=musl .` the musl one. How
 releases are made: [docs/releasing.md](docs/releasing.md).
@@ -116,12 +121,12 @@ releases are made: [docs/releasing.md](docs/releasing.md).
 ### Verify downloads
 
 ```sh
-curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-linux-gnu
-curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/SHA256SUMS
-curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/SHA256SUMS.asc
-curl -L https://raw.githubusercontent.com/nikarh/musicbrainz-mirror/main/docs/signing-key.asc | gpg --import
+base=https://github.com/nikarh/musicbrainz-mirror/releases/latest/download
+curl -fL -O "$base/musicbrainz-mirror-x86_64-linux-gnu.tar.gz" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.asc"
+curl -fL https://raw.githubusercontent.com/nikarh/musicbrainz-mirror/main/docs/signing-key.asc | gpg --import
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
+tar xzf musicbrainz-mirror-x86_64-linux-gnu.tar.gz musicbrainz-mirror
 ```
 
 The key is `CDD60B735BD3CB6BC1A8C6AF9DDF0A471F709EEE` (ed25519, expires 2029-11-06).

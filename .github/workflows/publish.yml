@@ -66,14 +66,13 @@ jobs:
           set -euo pipefail
           # The package task installs zig and cargo-zigbuild (mise.toml).
           mise run package
-          out/musicbrainz-mirror-x86_64-linux-gnu --version
-          out/musicbrainz-mirror-x86_64-linux-musl --version
-
+          target/x86_64-unknown-linux-gnu/release/musicbrainz-mirror --version
+          target/x86_64-unknown-linux-musl/release/musicbrainz-mirror --version
 
           for variant in gnu musl; do
             root=ci-rootfs/amd64-$variant
             mkdir -p "$root/etc/ssl/certs"
-            install -m 755 "out/musicbrainz-mirror-x86_64-linux-$variant" "$root/musicbrainz-mirror"
+            install -m 755 "target/x86_64-unknown-linux-$variant/release/musicbrainz-mirror" "$root/musicbrainz-mirror"
             cp /etc/ssl/certs/ca-certificates.crt "$root/etc/ssl/certs/"
             # A new named volume copies this mode, so any uid can write the databases and downloads.
             mkdir -m 1777 "$root/data"
@@ -83,7 +82,7 @@ jobs:
       - name: Build the images
         run: |
           set -euo pipefail
-          version=$(out/musicbrainz-mirror-x86_64-linux-gnu --version | cut -d' ' -f2)
+          version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)
           for variant in gnu musl; do
             docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant \
               -t musicbrainz-mirror:$variant \
@@ -120,7 +119,7 @@ jobs:
             tags=(main "sha-$(git rev-parse HEAD)")
             # The build's version too, with - for + (which tags can't have): 0.1.0-dev.205-abc1234. Not when run by
             # hand without a suffix, which would be a release's version.
-            version=$(out/musicbrainz-mirror-x86_64-linux-gnu --version | cut -d' ' -f2)
+            version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)
             [[ $version != *-dev.* ]] || tags+=("${version//+/-}")
           else
             version=${TAG#v}
@@ -181,7 +180,8 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$TAG" release/* --clobber
-          # Files a newer build no longer has (on `latest`, which is uploaded to again and again).
+          # Files a newer build no longer has (on `latest`, which is uploaded to again and again), such as the bare
+          # binaries older builds had next to SHA256SUMS.
           gh release view "$TAG" --json assets --jq '.assets[].name' | while IFS= read -r name; do
             [[ -e release/$name ]] || gh release delete-asset "$TAG" "$name" --yes
           done
