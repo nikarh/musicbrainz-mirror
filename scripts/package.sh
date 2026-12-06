@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# The release binaries, in out/: musicbrainz-mirror linked against glibc (it needs glibc 2.31 or later: Debian 11,
-# Ubuntu 20.04), for the default image, which carries glibc's loader and libraries, and a static (musl) one for the
-# -musl image. The musl build has mimalloc in place of musl's allocator, which is slow and keeps the memory the
-# program frees.
+# The release builds of musicbrainz-mirror, which are also the binaries of the two images: one linked against glibc
+# (it needs glibc 2.31 or later: Debian 11, Ubuntu 20.04), for the default image, which carries glibc's loader and
+# libraries, and a static (musl) one for the -musl image. The musl build has mimalloc in place of musl's allocator,
+# which is slow and keeps the memory the program frees. The binaries are in
+# target/<arch>-unknown-linux-<gnu|musl>/release/musicbrainz-mirror; the release files, in out/, are an archive of
+# each: musicbrainz-mirror-<arch>-linux-gnu.tar.gz and musicbrainz-mirror-<arch>-linux-musl.tar.gz, flat
+# (`tar xz musicbrainz-mirror` extracts the binary), with the binary, the README and the licenses.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
@@ -23,13 +26,23 @@ cargo zigbuild --locked --release --target "${musl}"
 cargo zigbuild --locked --release --target "${gnu}.${glibc}"
 
 version=$(cargo pkgid | sed 's/.*[#@]//')${MUSICBRAINZ_MIRROR_VERSION_SUFFIX:-}
+# Only this arch's files are replaced: the other arch's stay.
 mkdir -p out
+rm -f out/musicbrainz-mirror-"${arch}"-linux-*
 for libc in gnu musl; do
   binary=target/${arch}-unknown-linux-${libc}/release/musicbrainz-mirror
   if [[ "${arch}" == "$(uname -m)" ]]; then
     reported=$("${binary}" --version | awk '{print $2}')
     [[ "${reported}" == "${version}" ]] || { echo "${binary} is ${reported}, expected ${version}" >&2; exit 1; }
   fi
-  cp "${binary}" "out/musicbrainz-mirror-${arch}-linux-${libc}"
+  name=musicbrainz-mirror-${arch}-linux-${libc}
+  stage=target/package/${name}
+  rm -rf "${stage}"
+  mkdir -p "${stage}"
+  install -m 0755 "${binary}" "${stage}/musicbrainz-mirror"
+  install -m 0644 README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
+  # The same files give the same archive: no owner, times or order of the machine it was made on.
+  tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c musicbrainz-mirror README.md \
+    LICENSE-MIT LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
 done
-echo "out/musicbrainz-mirror-${arch}-linux-gnu, out/musicbrainz-mirror-${arch}-linux-musl (${version})"
+echo "${version}:" out/musicbrainz-mirror-"${arch}"-linux-*
