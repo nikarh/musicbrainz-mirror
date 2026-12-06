@@ -5,11 +5,13 @@
 # musl's allocator, which is slow and keeps the memory the program frees. The binaries are in
 # target/<arch>-unknown-linux-<gnu|musl>/release/musicbrainz-mirror; the release files, in out/, are an archive of
 # each: musicbrainz-mirror-<arch>-linux-gnu.tar.gz and musicbrainz-mirror-<arch>-linux-musl.tar.gz, flat
-# (`tar xz musicbrainz-mirror` extracts the binary), with the binary, the README, the changelog and the licenses.
+# (`tar xz musicbrainz-mirror` extracts the binary), with the binary, the README, the changelog and the licenses. Each
+# binary carries the list of crates it was built from (cargo-auditable's .dep-v0 section), which `cargo audit bin`,
+# Syft, Trivy and Grype read.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
-# Needs zig and cargo-zigbuild (mise run package installs them).
+# Needs zig, cargo-zigbuild and cargo-auditable (mise run package installs them).
 set -euo pipefail
 arch=${1:-x86_64}
 case "${arch}" in
@@ -21,9 +23,11 @@ glibc=2.28
 musl=${arch}-unknown-linux-musl
 gnu=${arch}-unknown-linux-gnu
 rustup target add "${musl}" "${gnu}" >/dev/null
-cargo zigbuild --locked --release --target "${musl}"
+# cargo auditable runs `cargo zigbuild` with itself as rustc's wrapper for this workspace's crates, which embeds the
+# dependency list in the binary.
+cargo auditable zigbuild --locked --release --target "${musl}"
 # The suffix sets the oldest glibc the binary runs with.
-cargo zigbuild --locked --release --target "${gnu}.${glibc}"
+cargo auditable zigbuild --locked --release --target "${gnu}.${glibc}"
 
 version=$(cargo pkgid | sed 's/.*[#@]//')${MUSICBRAINZ_MIRROR_VERSION_SUFFIX:-}
 # Only this arch's files are replaced: the other arch's stay.
@@ -35,6 +39,8 @@ for libc in gnu musl; do
     reported=$("${binary}" --version | awk '{print $2}')
     [[ "${reported}" == "${version}" ]] || { echo "${binary} is ${reported}, expected ${version}" >&2; exit 1; }
   fi
+  # Stripping keeps the section.
+  readelf -S -W "${binary}" | grep -q ' \.dep-v0 ' || { echo "${binary} has no dependency list" >&2; exit 1; }
   name=musicbrainz-mirror-${arch}-linux-${libc}
   stage=target/package/${name}
   rm -rf "${stage}"
