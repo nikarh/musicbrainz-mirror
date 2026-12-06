@@ -23,8 +23,8 @@ newest file:
 
 | Asset | Contents |
 | --- | --- |
-| `musicbrainz-mirror-x86_64-unknown-linux-musl` | The static binary |
-| `musicbrainz-mirror-x86_64-unknown-linux-musl.tar.gz` | The binary, the README and the licenses |
+| `musicbrainz-mirror-x86_64-linux-gnu` | The binary linked against glibc (2.31 or later) |
+| `musicbrainz-mirror-x86_64-linux-musl` | The static binary (musl, with mimalloc in place of musl's allocator) |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
 Dependabot's pull requests are merged by the **Auto-merge** workflow once every required check is green.

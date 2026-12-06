@@ -83,7 +83,7 @@ musicbrainz:
 
 ## Images and downloads
 
-| | Image | Release (binary, signed checksums) |
+| | Image | Release (binaries, signed checksums) |
 | --- | --- | --- |
 | Releases | `ghcr.io/nikarh/musicbrainz-mirror:X.Y.Z` (and `:X.Y`, `:latest`) | [latest release](https://github.com/nikarh/musicbrainz-mirror/releases/latest) |
 | `main` | `ghcr.io/nikarh/musicbrainz-mirror:main` (and `:sha-<commit>`) | [`latest` pre-release](https://github.com/nikarh/musicbrainz-mirror/releases/tag/latest) |
@@ -104,13 +104,17 @@ Every tag comes in two variants, both `FROM scratch` and x86_64, with CA certifi
   the program frees), for Rust and the C libraries alike; mimalloc's
   [environment variables](https://microsoft.github.io/mimalloc/environment.html) tune it at runtime.
 
+The release files are the same two builds of the binary: `musicbrainz-mirror-x86_64-linux-gnu` needs glibc 2.31 or
+later (Debian 11, Ubuntu 20.04 and newer), `musicbrainz-mirror-x86_64-linux-musl` runs on any x86_64 Linux (static,
+with mimalloc as above).
+
 `docker build .` builds the glibc image from source, `docker build --build-arg VARIANT=musl .` the musl one. How
 releases are made: [docs/releasing.md](docs/releasing.md).
 
 ### Verify downloads
 
 ```sh
-curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-unknown-linux-musl
+curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/musicbrainz-mirror-x86_64-linux-gnu
 curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/SHA256SUMS
 curl -LO https://github.com/nikarh/musicbrainz-mirror/releases/latest/download/SHA256SUMS.asc
 curl -L https://raw.githubusercontent.com/nikarh/musicbrainz-mirror/main/docs/signing-key.asc | gpg --import
