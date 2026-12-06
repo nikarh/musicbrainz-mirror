@@ -112,7 +112,7 @@ jobs:
           set -euo pipefail
           version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)
           for variant in gnu musl; do
-            # No provenance attestation: buildx would otherwise attach one, an `unknown/unknown` entry in the index.
+            # For the checks below only: no attestations (the push adds them).
             docker build --provenance=false -f Dockerfile.ci \
               --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t musicbrainz-mirror:$variant \
               --label "org.opencontainers.image.version=$version" \
@@ -159,15 +159,25 @@ jobs:
             tags=("$version" "${version%.*}" latest)
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          # BuildKit in a container of its own: the attestations below need it.
+          docker buildx create --name attest --driver docker-container > /dev/null
+          labels=(
+            --label "org.opencontainers.image.version=$(ci-rootfs/amd64-gnu/musicbrainz-mirror --version | cut -d' ' -f2)"
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)"
+          )
           # glibc under the plain tags, musl under the same with -musl.
           for variant in gnu musl; do
             suffix=
             [[ $variant == gnu ]] || suffix=-$variant
-            for tag in "${tags[@]}"; do
-              docker tag musicbrainz-mirror:$variant "$IMAGE:$tag$suffix"
-              docker push "$IMAGE:$tag$suffix"
-            done
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${tags[0]}$suffix")
+            refs=()
+            for tag in "${tags[@]}"; do refs+=(--tag "$IMAGE:$tag$suffix"); done
+            # The image checked above, built again from the same files, with BuildKit's attestations: an SBOM (its
+            # Syft scan of the image, which reads the crates in the binary and, in the glibc one, the libc6 package)
+            # and SLSA provenance. Its max mode records the build's arguments and the Dockerfile: VARIANT and the
+            # labels above, nothing secret. They show as an unknown/unknown platform in the image's index.
+            docker buildx build --builder attest --sbom=true --provenance=mode=max -f Dockerfile.ci \
+              --build-arg VARIANT=$variant --platform linux/amd64 --push "${labels[@]}" "${refs[@]}" .
+            digest=$(docker buildx imagetools inspect "$IMAGE:${tags[0]}$suffix" --format '{{.Manifest.Digest}}')
             echo "Pushed \`$IMAGE\` ($variant): ${tags[*]/%/$suffix}, digest \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
             echo >> "$GITHUB_STEP_SUMMARY"
           done

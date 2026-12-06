@@ -11,8 +11,9 @@
    mimalloc). It wraps each in a `FROM scratch` image (the glibc one with glibc's loader and libraries from Debian,
    and the `libc6` package's dpkg record for scanners), checks both run read-only without capabilities and that Syft
    sees the crates (and libc6) in them, pushes them to `ghcr.io/nikarh/musicbrainz-mirror` as `X.Y.Z`, `X.Y` and
-   `latest` (glibc) and the same with `-musl`, packs each binary in a `.tar.gz` with its SBOM next to it, writes
-   `SHA256SUMS` and its GPG signature, and uploads everything to the release.
+   `latest` (glibc) and the same with `-musl`, with BuildKit's SBOM and provenance attestations, packs each binary in
+   a `.tar.gz` with its SBOM next to it, writes `SHA256SUMS` and its GPG signature, and uploads everything to the
+   release.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the
