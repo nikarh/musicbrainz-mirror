@@ -13,7 +13,7 @@ use std::path::Path;
 
 use tantivy::collector::{Count, TopDocs};
 use tantivy::query::{
-    BooleanQuery, Occur as TOccur, PhraseQuery, Query, RangeQuery, RegexQuery, TermQuery,
+    AllQuery, BooleanQuery, Occur as TOccur, PhraseQuery, Query, RangeQuery, RegexQuery, TermQuery,
 };
 use tantivy::schema::{
     Field as TField, IndexRecordOption, NumericOptions, Schema, TextFieldIndexing, TextOptions,
@@ -457,12 +457,40 @@ fn build_query(
     Some(Box::new(BooleanQuery::new(clauses)))
 }
 
+/// The query of a group without a field. A group that only excludes matches everything else, as in MusicBrainz's search.
+fn group_query(
+    kind: Kind,
+    fields: &HashMap<&'static str, (TField, FieldKind)>,
+    children: &[(Occur, Node)],
+    resolve: Resolve<'_>,
+) -> Option<Box<dyn Query>> {
+    if children.is_empty() || children.iter().any(|(o, _)| *o != Occur::MustNot) {
+        return build_query(kind, fields, children, resolve);
+    }
+    let mut clauses: Vec<(TOccur, Box<dyn Query>)> = vec![(TOccur::Must, Box::new(AllQuery))];
+    clauses.extend(
+        children
+            .iter()
+            .filter_map(|(_, n)| field_query(kind, fields, n, resolve))
+            .map(|q| (TOccur::MustNot, q)),
+    );
+    Some(Box::new(BooleanQuery::new(clauses)))
+}
+
 fn field_query(
     kind: Kind,
     fields: &HashMap<&'static str, (TField, FieldKind)>,
     node: &Node,
     resolve: Resolve<'_>,
 ) -> Option<Box<dyn Query>> {
+    // The clauses of a group without a field have fields of their own.
+    if let Node::Group {
+        field: None,
+        children,
+    } = node
+    {
+        return group_query(kind, fields, children, resolve);
+    }
     let names: Vec<&'static str> = match node.field() {
         None => default_fields(kind).to_vec(),
         Some(name) => {
@@ -1195,5 +1223,52 @@ mod tests {
         assert_eq!(date_range("2001-05"), Some((2001_0500, 2001_0599)));
         assert_eq!(date_range("2001"), Some((2001_0000, 2001_9999)));
         assert_eq!(date_range("x"), None);
+    }
+
+    #[test]
+    fn clauses_in_a_group_keep_their_fields() {
+        let kind = Kind::Release;
+        let (schema, fields, _) = schema(kind);
+        let index = Index::create_in_ram(schema);
+        index.tokenizers().register(ANALYZER, analyzer());
+        let mut writer = index.writer_with_num_threads(1, 15_000_000).unwrap();
+        for (artist, name) in [
+            ("Radiohead", "OK Computer"),
+            ("Radiohead", "Kid A"),
+            ("Vitamin", "Computer Tribute to Radiohead"),
+        ] {
+            let mut doc = tantivy::TantivyDocument::default();
+            doc.add_text(fields["artist"].0, artist);
+            doc.add_text(fields["name"].0, name);
+            writer.add_document(doc).unwrap();
+        }
+        writer.commit().unwrap();
+        let searcher = index.reader().unwrap().searcher();
+        let count = |query: &str| {
+            build_query(
+                kind,
+                &fields,
+                &crate::ws::search::query::parse(query),
+                &|_, _| None,
+            )
+            .map_or(0, |q| {
+                searcher.search(&q, &tantivy::collector::Count).unwrap()
+            })
+        };
+        assert_eq!(count("artist:radiohead AND release:computer"), 1);
+        assert_eq!(count("(artist:radiohead) AND (release:computer)"), 1);
+        assert_eq!(
+            count(
+                "(artist:radiohead OR release:radiohead) AND (artist:computer OR release:computer)"
+            ),
+            2
+        );
+        assert_eq!(
+            count("(artist:radiohead AND release:kid) OR (artist:vitamin AND release:tribute)"),
+            2
+        );
+        assert_eq!(count("release:computer AND (NOT artist:radiohead)"), 1);
+        assert_eq!(count("(radiohead)"), 1);
+        assert_eq!(count("release:(computer OR kid)"), 3);
     }
 }
